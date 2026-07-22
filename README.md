@@ -97,7 +97,7 @@ pm2 save
 
 ## カスタム絵文字
 
-`config/emoji-config.json` に用途ごとの [Iconify](https://icon-sets.iconify.design/line-md/) IDを記載している。SVG→GIF変換後、`assets/emojis/animated/`(または`static/`)に置いて`npm run upload-emojis`を実行すると、**Application Emoji**(Botに紐づく絵文字。サーバーの絵文字スロットを消費せず、Botがいるどのサーバーでも使える)としてDiscordへ自動アップロードされ、発行されたIDが`discordId`へ自動で書き込まれる。`discordId`が未設定・不正な値の場合は標準のUnicode絵文字にフォールバックするため、アップロード前でもボットは問題なく動く。
+`npm run upload-emojis`を実行すると、**Application Emoji**(Botに紐づく絵文字。サーバーの絵文字スロットを消費せず、Botがいるどのサーバーでも使える)としてDiscordへ自動アップロードされ、発行されたIDが`discordId`へ自動で書き込まれる。`discordId`が未設定・不正な値の場合は標準のUnicode絵文字にフォールバックするため、アップロード前でもボットは問題なく動く。
 
 | 用途 | Iconify ID | 種別 |
 |---|---|---|
@@ -108,7 +108,7 @@ pm2 save
 
 ### 絵文字の自動アップロード(`npm run upload-emojis`)
 
-1. Iconifyアイコンをアニメーション付きSVG→GIFに変換し、`assets/emojis/animated/<ファイル名>.gif`(静止画は`assets/emojis/static/<ファイル名>.png`)に配置する
+1. `assets/emojis/animated/<ファイル名>.gif`(静止画は`assets/emojis/static/<ファイル名>.png`)に配置する
 2. `config/emoji-config.json`の各キーの`sourceFile`に、そのファイル名(拡張子込み)を設定する(デフォルトで`confirm.gif` `close.gif` `question.gif` `cog.gif`を想定済み)
 3. `npm run upload-emojis` を実行すると、`.env`の`DISCORD_TOKEN`でログインし、ファイルをApplication Emojiとしてアップロードして`discordId`を自動で書き込む。同名の絵文字が既にアップロード済みなら削除してから再アップロードする(更新)
 4. Discordの絵文字仕様上、ファイルは256KB以下、絵文字名(ファイル名の拡張子を除いた部分)は英数字とアンダースコアのみ・2〜32文字である必要がある(超過・不正な場合はスクリプトが警告を出す)
