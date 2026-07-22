@@ -1,0 +1,26 @@
+{
+  "correct_check": {
+    "animated": true,
+    "sourceFile": "confirm.gif",
+    "discordId": "1529443435537498224",
+    "fallback": "✅"
+  },
+  "wrong_cross": {
+    "animated": true,
+    "sourceFile": "close.gif",
+    "discordId": "1529443440931377222",
+    "fallback": "❌"
+  },
+  "question_mark": {
+    "animated": true,
+    "sourceFile": "question.gif",
+    "discordId": "1529443446736293979",
+    "fallback": "❓"
+  },
+  "wrench": {
+    "animated": true,
+    "sourceFile": "cog.gif",
+    "discordId": "1529443453178478642",
+    "fallback": "🔧"
+  }
+}
