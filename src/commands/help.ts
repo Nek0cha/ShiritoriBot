@@ -17,6 +17,7 @@ const COMMAND_LIST: Array<{ name: string; description: string }> = [
   { name: "/report-resolve", description: "報告を辞書に追加または却下として対応済みにします(管理者限定)" },
   { name: "/reset-week", description: "週間ポイントを手動でリセットします(管理者限定)" },
   { name: "/difficulty", description: "疑似AIモードの強さを設定します" },
+  { name: "/check-word", description: "単語の読み・品詞解析結果や辞書登録状況を確認します" },
 ];
 
 export const help: Command = {

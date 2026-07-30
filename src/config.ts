@@ -14,5 +14,5 @@ export const config = {
   guildId: process.env.DISCORD_GUILD_ID || undefined,
 };
 
-export const BOT_VERSION = "0.1.0";
+export const BOT_VERSION = "0.2.0";
 export const REPO_URL = "https://github.com/Nek0cha/ShiritoriBot";

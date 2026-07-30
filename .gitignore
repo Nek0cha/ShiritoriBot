@@ -5,6 +5,7 @@ data/*.sqlite
 data/*.sqlite-journal
 data/dictionary.json
 data/dictionary-index.json
+data/sudachidict-src/
 data/*.sqlite-shm
 data/*.sqlite-wal
 *.log

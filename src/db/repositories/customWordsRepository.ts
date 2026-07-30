@@ -20,3 +20,10 @@ export function listCustomWords(): CustomWordRow[] {
   const db = getDb();
   return db.prepare(`SELECT * FROM custom_words ORDER BY id ASC`).all() as unknown as CustomWordRow[];
 }
+
+export function getCustomWordsByWord(word: string): CustomWordRow[] {
+  const db = getDb();
+  return db
+    .prepare(`SELECT * FROM custom_words WHERE word = ? ORDER BY id ASC`)
+    .all(word) as unknown as CustomWordRow[];
+}

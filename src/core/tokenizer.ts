@@ -25,6 +25,26 @@ export interface ReadingResult {
   hasUnknownToken: boolean;
 }
 
+export interface TokenInfo {
+  surface: string;
+  /** 未知語などkuromojiが読みを推定できなかった場合はnull */
+  reading: string | null;
+  /** 品詞(細分類含む。例: "名詞-固有名詞-一般") */
+  pos: string;
+}
+
+/** 入力語をkuromojiでトークン単位に分割し、表層形・読み・品詞をそのまま返す(デバッグ/確認用) */
+export async function analyzeTokens(input: string): Promise<TokenInfo[]> {
+  const tokenizer = await getTokenizer();
+  return tokenizer.tokenize(input.trim()).map((token) => ({
+    surface: token.surface_form,
+    reading: token.reading ? katakanaToHiragana(token.reading) : null,
+    pos: [token.pos, token.pos_detail_1, token.pos_detail_2, token.pos_detail_3]
+      .filter((p) => p && p !== "*")
+      .join("-"),
+  }));
+}
+
 /** 入力単語(漢字/かな混在可)を読み(ひらがな)へ変換する */
 export async function analyzeReading(input: string): Promise<ReadingResult> {
   const trimmed = input.trim();

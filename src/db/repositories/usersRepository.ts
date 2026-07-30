@@ -37,10 +37,11 @@ export function applyCorrectAnswer(userId: string, points: number): UserRow {
 export function applyFoul(userId: string, penalty: number): UserRow {
   getOrCreateUser(userId);
   const db = getDb();
+  // スコアはマイナスにならないよう0で下限を設ける
   db.prepare(
     `UPDATE users SET
-       total_score = total_score - ?,
-       weekly_score = weekly_score - ?,
+       total_score = MAX(0, total_score - ?),
+       weekly_score = MAX(0, weekly_score - ?),
        foul_count = foul_count + 1,
        current_streak = 0
      WHERE user_id = ?`

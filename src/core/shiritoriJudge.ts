@@ -1,5 +1,5 @@
 import { analyzeReading } from "./tokenizer";
-import { isKnownReading } from "./dictionary";
+import { isKnownWord } from "./dictionary";
 import { endsWithN, normalizeHeadMora, normalizeTailMora } from "./kana";
 
 export type FoulReason = "not_in_dictionary" | "ends_with_n" | "already_used" | "not_connected";
@@ -16,9 +16,10 @@ export interface JudgeContext {
 }
 
 export async function judgeWord(input: string, ctx: JudgeContext): Promise<JudgeResult> {
-  const { reading, hasUnknownToken } = await analyzeReading(input);
+  const surface = input.trim();
+  const { reading, hasUnknownToken } = await analyzeReading(surface);
 
-  if (hasUnknownToken || reading.length === 0 || !isKnownReading(reading)) {
+  if (hasUnknownToken || reading.length === 0 || !isKnownWord(surface, reading)) {
     return { ok: false, reason: "not_in_dictionary", reading };
   }
   if (endsWithN(reading)) {

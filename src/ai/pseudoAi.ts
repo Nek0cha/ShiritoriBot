@@ -17,8 +17,10 @@ export function chooseAiWord(params: {
   difficulty: AiDifficulty;
   isReadingUsed: (reading: string) => boolean;
 }): AiChoice | undefined {
+  // 固有名詞(人名・地名・施設名など)はAIの回答としては唐突・不自然になりやすいため候補から除外する
+  // (ユーザー入力の正解判定では引き続き有効な単語として扱う)
   const candidates = getEntriesByHeadMora(params.previousTailMora).filter(
-    (entry) => !endsWithN(entry.reading) && !params.isReadingUsed(entry.reading)
+    (entry) => !entry.isProperNoun && !endsWithN(entry.reading) && !params.isReadingUsed(entry.reading)
   );
   if (candidates.length === 0) return undefined;
 
@@ -30,7 +32,7 @@ export function chooseAiWord(params: {
   };
 }
 
-// IPADICの生成コストを頻度の近似指標として使う(低コストほど一般的な語の傾向がある)
+// SudachiDictの生成コストを頻度の近似指標として使う(低コストほど一般的な語の傾向がある)
 function pickByDifficulty(candidates: DictionaryEntry[], difficulty: AiDifficulty): DictionaryEntry {
   if (difficulty === "normal") {
     return candidates[Math.floor(Math.random() * candidates.length)];

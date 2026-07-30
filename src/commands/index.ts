@@ -14,6 +14,7 @@ import { reports } from "./reports";
 import { reportResolve } from "./reportResolve";
 import { resetWeek } from "./resetWeek";
 import { difficulty } from "./difficulty";
+import { checkWord } from "./checkWord";
 
 export const commands: Command[] = [
   help,
@@ -31,4 +32,5 @@ export const commands: Command[] = [
   reportResolve,
   resetWeek,
   difficulty,
+  checkWord,
 ];

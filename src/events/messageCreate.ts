@@ -1,5 +1,5 @@
 import { EmbedBuilder, type Client, type Message } from "discord.js";
-import { processUserMessage } from "../game/gameEngine";
+import { FOUL_PENALTY, processUserMessage } from "../game/gameEngine";
 import { FOUL_REASON_LABELS } from "../core/shiritoriJudge";
 import { getEmoji } from "../utils/emojis";
 import { getChannelConfig } from "../db/repositories/channelConfigRepository";
@@ -18,6 +18,7 @@ export function registerMessageHandler(client: Client): void {
 
     const content = message.content.trim();
     if (!content) return;
+    if (content.startsWith("!")) return; // 他Botのプレフィックスコマンド等と衝突しないよう判定をスキップ
 
     const outcome = await processUserMessage({
       channelId: message.channelId,
@@ -44,7 +45,7 @@ export function registerMessageHandler(client: Client): void {
           )
           .addFields(
             { name: "読み", value: outcome.reading || "(判定不能)", inline: true },
-            { name: "ポイント", value: "-3pt", inline: true }
+            { name: "ポイント", value: `-${FOUL_PENALTY}pt`, inline: true }
           );
         await message.reply({ embeds: [embed] });
         return;

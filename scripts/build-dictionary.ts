@@ -1,73 +1,133 @@
 /**
- * mecab-ipadic-seed同梱のIPADICソースCSVから名詞のみを抽出し、
+ * SudachiDict Core(small_lex.csv + core_lex.csv)から名詞のみを抽出し、
  * 読み(ひらがな)付きの単語リストと、読み先頭モーラ→単語インデックスを事前生成する。
+ * ソースCSVはSudachiDict配布元(AWS S3)から実行時にダウンロードする(キャッシュ済みなら再取得しない)。
  * 実行: npm run build-dictionary
  */
 import fs from "node:fs";
 import path from "node:path";
-import { normalizeHeadMora } from "../src/core/kana";
-
-// mecab-ipadic-seedに型定義が無いためrequireで読み込む
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const IPADic = require("mecab-ipadic-seed");
+import AdmZip from "adm-zip";
+import { normalizeHeadMora, katakanaToHiragana } from "../src/core/kana";
 
 const OUTPUT_DIR = path.join(__dirname, "..", "data");
+// SudachiDictソースCSVのダウンロードキャッシュ(Git管理外)。再実行時の再ダウンロードを避ける。
+const CACHE_DIR = path.join(OUTPUT_DIR, "sudachidict-src");
 const WORDS_OUTPUT = path.join(OUTPUT_DIR, "dictionary.json");
 const INDEX_OUTPUT = path.join(OUTPUT_DIR, "dictionary-index.json");
 
-// しりとりの語彙として不自然なものは除外する品詞細分類1
-const EXCLUDED_POS_DETAIL1 = new Set(["非自立", "接尾", "特殊", "数", "代名詞"]);
+const S3_BUCKET = "https://sudachi.s3-ap-northeast-1.amazonaws.com";
+// SudachiDictのソースCSVは日付ディレクトリで配布され、"latest"エイリアスが無いため一覧から最新日付を都度特定する
+const LIST_URL = `${S3_BUCKET}/?list-type=2&prefix=sudachidict-raw/&delimiter=/`;
+
+// しりとりの語彙として不自然な品詞2(数詞=数字のみの語)は除外する。
+// SudachiDictの品詞体系はIPADICより粗く、代名詞は品詞1が別カテゴリのため名詞フィルタで自動的に除外される。
+const EXCLUDED_POS2 = new Set(["数詞"]);
 
 // 表層形・読みが日本語の文字のみで構成されているかの検査
 const JP_WORD_RE = /^[一-龠々ぁ-んァ-ヶー]+$/;
 const KATAKANA_READING_RE = /^[ァ-ヶー]+$/;
 
-function katakanaToHiragana(katakana: string): string {
-  let result = "";
-  for (const ch of katakana) {
-    const code = ch.codePointAt(0)!;
-    if (code >= 0x30a1 && code <= 0x30f6) {
-      result += String.fromCodePoint(code - 0x60);
-    } else {
-      result += ch; // 長音「ー」等はそのまま
-    }
-  }
-  return result;
-}
-
 export interface DictionaryEntry {
   word: string;
   reading: string; // ひらがな
   cost: number;
+  // 品詞2が「固有名詞」(人名・地名・施設名など)かどうか。
+  // 疑似AIモードの回答候補から除外する際に使う(ユーザー入力の正解判定には使わない)。
+  isProperNoun: boolean;
 }
 
-async function main(): Promise<void> {
-  const dic = new IPADic();
-  const entries = new Map<string, DictionaryEntry>(); // key: word + "\t" + reading
+/** SudachiDictソースCSVの配布元一覧から、最新の日付ディレクトリ名(YYYYMMDD)を取得する */
+async function findLatestSourceDate(): Promise<string> {
+  const res = await fetch(LIST_URL);
+  if (!res.ok) {
+    throw new Error(`SudachiDict配布元の一覧取得に失敗しました (HTTP ${res.status})`);
+  }
+  const xml = await res.text();
+  const dates = [...xml.matchAll(/<Prefix>sudachidict-raw\/(\d{8})\/<\/Prefix>/g)].map((m) => m[1]);
+  if (dates.length === 0) {
+    throw new Error("SudachiDictのソース日付ディレクトリが見つかりませんでした");
+  }
+  return dates.sort().at(-1)!;
+}
 
-  await dic.readTokenInfo((line: string) => {
-    if (!line) return;
+async function downloadFile(url: string, destPath: string): Promise<void> {
+  if (fs.existsSync(destPath)) {
+    console.log(`キャッシュ済みのためスキップ: ${path.basename(destPath)}`);
+    return;
+  }
+  console.log(`ダウンロード中: ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`ダウンロードに失敗しました: ${url} (HTTP ${res.status})`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  fs.writeFileSync(destPath, buf);
+}
+
+/** zip内の唯一のCSVエントリをテキストとして取り出す */
+function extractCsvFromZip(zipPath: string): string {
+  const zip = new AdmZip(zipPath);
+  const entry = zip.getEntries().find((e) => e.entryName.endsWith(".csv"));
+  if (!entry) {
+    throw new Error(`${zipPath} 内にCSVファイルが見つかりませんでした`);
+  }
+  return entry.getData().toString("utf8");
+}
+
+/**
+ * SudachiDictのlex.csv列構成(0始まり):
+ * 0:見出し(TRIE用) 1:左連接ID 2:右連接ID 3:コスト 4:見出し(表示用) 5:品詞1 6:品詞2
+ * 7:品詞3 8:品詞4 9:品詞(活用型) 10:品詞(活用形) 11:読み(カタカナ) 12:正規化表記 ...
+ */
+function parseCsvInto(csv: string, entries: Map<string, DictionaryEntry>): void {
+  for (const line of csv.split("\n")) {
+    if (!line) continue;
     const cols = line.split(",");
-    // 表層形,左文脈ID,右文脈ID,コスト,品詞,品詞細分類1,品詞細分類2,品詞細分類3,活用形,活用型,原形,読み,発音
-    if (cols.length < 13) return;
-    const [surface, , , costStr, pos, posDetail1, , , , , , reading] = cols;
+    if (cols.length < 12) continue;
+    const costStr = cols[3];
+    const surface = cols[4];
+    const pos1 = cols[5];
+    const pos2 = cols[6];
+    const readingKatakana = cols[11];
 
-    if (pos !== "名詞") return;
-    if (EXCLUDED_POS_DETAIL1.has(posDetail1)) return;
-    if (!surface || !reading || reading === "*") return;
-    if (surface.length < 2) return; // 1文字語はゲームバランス上除外
-    if (!JP_WORD_RE.test(surface)) return;
-    if (!KATAKANA_READING_RE.test(reading)) return;
+    if (pos1 !== "名詞") continue;
+    if (EXCLUDED_POS2.has(pos2)) continue;
+    if (!surface || !readingKatakana || readingKatakana === "*") continue;
+    if (surface.length < 2) continue; // 1文字語はゲームバランス上除外
+    if (!JP_WORD_RE.test(surface)) continue;
+    if (!KATAKANA_READING_RE.test(readingKatakana)) continue;
 
-    const hiraganaReading = katakanaToHiragana(reading);
+    const reading = katakanaToHiragana(readingKatakana);
     const cost = Number.parseInt(costStr, 10) || 0;
-    const key = `${surface}\t${hiraganaReading}`;
+    const isProperNoun = pos2 === "固有名詞";
+    const key = `${surface}\t${reading}`;
 
     const existing = entries.get(key);
     if (!existing || cost < existing.cost) {
-      entries.set(key, { word: surface, reading: hiraganaReading, cost });
+      entries.set(key, { word: surface, reading, cost, isProperNoun });
     }
-  });
+  }
+}
+
+async function main(): Promise<void> {
+  if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
+
+  const sourceDate = await findLatestSourceDate();
+  console.log(`SudachiDictソース日付: ${sourceDate}`);
+
+  const smallZipPath = path.join(CACHE_DIR, `small_lex-${sourceDate}.zip`);
+  const coreZipPath = path.join(CACHE_DIR, `core_lex-${sourceDate}.zip`);
+
+  // SudachiDictの"Core"辞書はsmall_lex.csv(基本語彙)+core_lex.csv(拡張語彙)の組み合わせで構成される
+  await downloadFile(`${S3_BUCKET}/sudachidict-raw/${sourceDate}/small_lex.zip`, smallZipPath);
+  await downloadFile(`${S3_BUCKET}/sudachidict-raw/${sourceDate}/core_lex.zip`, coreZipPath);
+
+  const entries = new Map<string, DictionaryEntry>(); // key: word + "\t" + reading
+
+  console.log("パース中: small_lex.csv");
+  parseCsvInto(extractCsvFromZip(smallZipPath), entries);
+  console.log("パース中: core_lex.csv");
+  parseCsvInto(extractCsvFromZip(coreZipPath), entries);
 
   const wordList = Array.from(entries.values()).sort((a, b) => a.reading.localeCompare(b.reading, "ja"));
 

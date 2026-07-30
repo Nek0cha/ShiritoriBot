@@ -10,7 +10,7 @@ import { applyCorrectAnswer, applyFoul } from "../db/repositories/usersRepositor
 import { isReadingUsed, recordWord } from "../db/repositories/wordsRepository";
 
 export const CORRECT_POINTS = 1;
-export const FOUL_PENALTY = 3;
+export const FOUL_PENALTY = 1;
 export const AI_USER_ID = "AI";
 
 export type ProcessOutcome =
